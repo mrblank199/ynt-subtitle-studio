@@ -44,6 +44,28 @@ class _StudioPageState extends State<StudioPage> {
   VideoPlayerValue? get _value => _player != null && _player!.value.isInitialized ? _player!.value : null;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Developer by kyal yaung min lay',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.4),
+          ),
+          duration: const Duration(seconds: 3),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF39266F),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          margin: const EdgeInsets.fromLTRB(24, 0, 24, 22),
+        ),
+      );
+    });
+  }
+
+  @override
   void dispose() { _player?.dispose(); super.dispose(); }
 
   Future<void> _pickVideo() async {
