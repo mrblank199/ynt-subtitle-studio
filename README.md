@@ -18,13 +18,16 @@ The repository includes an Android Gradle scaffold and does not depend on GitHub
 - API base URL, speech model and API key stored with Flutter Secure Storage.
 - OpenAI-compatible multipart /audio/transcriptions request using verbose_json segment timestamps.
 - Automatic language detection (language parameter omitted).
-- Sequential chunk transcription for PCM 16-bit WAV files, with each chunk's original timeline offset applied.
+- Sequential PCM 16-bit WAV chunk transcription (8-minute chunks) with an 8-second context margin on each side of chunk boundaries.
+- Overlap reconciliation: each chunk owns a non-overlapping timeline window; segment midpoints outside that window are discarded to prevent duplicate subtitles.
+- Optional forced alignment: configure a compatible alignment endpoint in Settings; aligned word/segment timestamps replace ASR segment timestamps when a valid response is returned.
 - Subtitle review/editing and UTF-8 SRT export.
 - No speaker labels are created.
 
 ## Known limitations — not yet production complete
 
 - Long recordings are chunked only when they are PCM 16-bit WAV. MP3/M4A and other formats are currently limited to 24 MB and are sent as a single request.
-- Chunk overlap/reconciliation and a separate forced-alignment stage are not implemented. Boundary words and timestamps need human review.
+- Forced alignment is an optional external service, not built into the OpenAI transcription endpoint. Configure an endpoint that accepts multipart `file`, `text`, and optional `language`, plus Bearer API authentication, and returns JSON with `words` or `segments` arrays containing `start`, `end`, and `text` (or `word`) fields. Returned times must be relative to the uploaded chunk.
+- If alignment is not configured or fails, the app falls back to the speech-recognition timestamps. Boundary words and all timestamps still need human review.
 - The configured endpoint/model must support multipart /audio/transcriptions, verbose_json, and segment timestamps. Provider limits vary.
-- No FlutLab Android build or physical-device transcription has yet been verified. Do not treat the APK as build-tested until FlutLab reports a successful build.
+- No FlutLab Android build or physical-device transcription has yet been verified. The overlap and alignment pipeline has been added to source but still requires a successful FlutLab build and real-audio tests. Do not treat the APK as build-tested until FlutLab reports a successful build.
