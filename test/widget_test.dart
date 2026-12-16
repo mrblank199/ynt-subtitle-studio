@@ -2,10 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ynt_subtitle_studio/main.dart';
 
 void main() {
-  testWidgets('renders the subtitle studio', (tester) async {
+  testWidgets('renders the video and SRT studio', (tester) async {
     await tester.pumpWidget(const YntApp());
     expect(find.text('YNT SUBTITLE STUDIO'), findsOneWidget);
-    expect(find.text('Turn long audio into SRT'), findsOneWidget);
-    expect(find.text('အသံဖိုင်ရွေးရန်'), findsOneWidget);
+    expect(find.text('Watch. Jump. Edit.'), findsOneWidget);
+    expect(find.text('Video ရွေးရန်'), findsOneWidget);
+    expect(find.text('SRT ဖွင့်ရန်'), findsOneWidget);
   });
 }
