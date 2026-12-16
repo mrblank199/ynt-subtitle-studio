@@ -52,9 +52,8 @@ class _StudioPageState extends State<StudioPage> {
     if (r == null || r.files.isEmpty) return;
     final f = r.files.single;
     if (f.path == null) { _msg('Video ဖိုင်ကို ဖတ်မရပါ။'); return; }
-    VideoPlayerController? next;
+    final next = VideoPlayerController.file(File(f.path!));
     try {
-      next = VideoPlayerController.file(File(f.path!));
       await next.initialize();
       await next.setLooping(false);
       final old = _player;
@@ -77,7 +76,7 @@ class _StudioPageState extends State<StudioPage> {
     for (var i = 0; i < _cues.length; i++) {
       if (t >= _cues[i].start && t < _cues[i].end) { found = i; break; }
     }
-    if (found != _active) setState(() => _active = found);
+    if (mounted) setState(() => _active = found);
   }
 
   Future<void> _pickSrt() async {
