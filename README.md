@@ -1,4 +1,4 @@
-# YNT Subtitle Studio
+# HK Subtitle Editor
 
 Flutter Android app for watching local videos with SRT subtitles and editing subtitle timing/text.
 
