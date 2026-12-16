@@ -11,7 +11,7 @@ class YntApp extends StatelessWidget {
   const YntApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'YNT Subtitle Studio',
+    title: 'HK SUBTITLE EDITOR',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       brightness: Brightness.dark, useMaterial3: true,
@@ -218,7 +218,7 @@ class _StudioPageState extends State<StudioPage> {
     return Scaffold(
       appBar:AppBar(
         title:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text('YNT SUBTITLE STUDIO',style:TextStyle(fontSize:15,fontWeight:FontWeight.w900,letterSpacing:1)),
+          Text('HK SUBTITLE EDITOR',style:TextStyle(fontSize:15,fontWeight:FontWeight.w900,letterSpacing:1)),
           Text('Video + SRT Player & Editor',style:TextStyle(fontSize:11,color:Color(0xFF929BAD))),
         ]),
         actions:[IconButton(onPressed:_cues.isEmpty?null:_export,icon:const Icon(Icons.file_download_outlined))],
