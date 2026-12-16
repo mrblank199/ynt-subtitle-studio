@@ -34,9 +34,11 @@ class Cue {
 }
 
 class Part {
-  Part(this.file, this.offset, this.temporary);
+  Part(this.file, this.offset, this.coreStart, this.coreEnd, this.temporary);
   final File file;
   final double offset;
+  final double coreStart;
+  final double coreEnd;
   final bool temporary;
 }
 
@@ -52,6 +54,7 @@ class _StudioPageState extends State<StudioPage> {
   final cues = <Cue>[];
   PlatformFile? audio;
   String base = 'https://api.openai.com/v1', model = 'whisper-1', apiKey = '';
+  String alignmentUrl = '';
   String status = 'အသံဖိုင်တစ်ခုရွေးပြီး စတင်နိုင်ပါပြီ။';
   String? language;
   bool busy = false;
@@ -67,6 +70,7 @@ class _StudioPageState extends State<StudioPage> {
     base = await storage.read(key: 'speech_api_base') ?? base;
     model = await storage.read(key: 'speech_model') ?? model;
     apiKey = await storage.read(key: 'speech_api_key') ?? '';
+    alignmentUrl = await storage.read(key: 'alignment_url') ?? '';
     if (mounted) setState(() {});
   }
 
@@ -107,6 +111,7 @@ class _StudioPageState extends State<StudioPage> {
     final b = TextEditingController(text: base);
     final m = TextEditingController(text: model);
     final k = TextEditingController(text: apiKey);
+    final a = TextEditingController(text: alignmentUrl);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -126,6 +131,10 @@ class _StudioPageState extends State<StudioPage> {
             TextField(controller: m, decoration: const InputDecoration(labelText: 'Speech model')),
             const SizedBox(height: 12),
             TextField(controller: k, obscureText: true, decoration: const InputDecoration(labelText: 'API Key')),
+            const SizedBox(height: 12),
+            TextField(controller: a, decoration: const InputDecoration(labelText: 'Forced-alignment endpoint (optional)', hintText: 'https://your-service.example/audio/alignments')),
+            const SizedBox(height: 6),
+            const Text('Endpoint သည် multipart file + text ကိုလက်ခံပြီး JSON segments/words start,end,text ပြန်ပေးရပါမည်။', style: TextStyle(color: Color(0xFF929BAD), fontSize: 11)),
             const SizedBox(height: 18),
             SizedBox(width: double.infinity, child: FilledButton(
               onPressed: () async {
@@ -133,8 +142,9 @@ class _StudioPageState extends State<StudioPage> {
                 await storage.write(key: 'speech_api_base', value: clean);
                 await storage.write(key: 'speech_model', value: m.text.trim());
                 await storage.write(key: 'speech_api_key', value: k.text.trim());
+                await storage.write(key: 'alignment_url', value: a.text.trim());
                 if (!mounted) return;
-                setState(() { base = clean; model = m.text.trim(); apiKey = k.text.trim(); });
+                setState(() { base = clean; model = m.text.trim(); apiKey = k.text.trim(); alignmentUrl = a.text.trim(); });
                 if (ctx.mounted) Navigator.pop(ctx);
                 note('API settings သိမ်းပြီးပါပြီ။');
               },
@@ -144,15 +154,12 @@ class _StudioPageState extends State<StudioPage> {
         )),
       ),
     );
-    b.dispose(); m.dispose(); k.dispose();
+    b.dispose(); m.dispose(); k.dispose(); a.dispose();
   }
 
   Future<void> transcribe() async {
     if (audio?.path == null) return;
-    if (apiKey.isEmpty) {
-      await settings();
-      if (apiKey.isEmpty) return;
-    }
+    if (apiKey.isEmpty) { await settings(); if (apiKey.isEmpty) return; }
     setState(() { busy = true; progress = 0; cues.clear(); status = 'အသံဖိုင်ကို စစ်ဆေးနေပါသည်…'; });
     final temporary = <File>[];
     try {
@@ -163,43 +170,82 @@ class _StudioPageState extends State<StudioPage> {
         parts = await splitPcmWave(source);
         temporary.addAll(parts.where((p) => p.temporary).map((p) => p.file));
       } else {
-        if (size > 24 * 1024 * 1024) {
-          throw Exception('MP3/M4A ဖိုင်ကြီးများကို အပိုင်းခွဲခြင်း မပါသေးပါ။ 24 MB အောက်ဖိုင်ကို အသုံးပြုပါ၊ သို့မဟုတ် PCM 16-bit WAV သို့ပြောင်းပါ။');
-        }
-        parts = [Part(source, 0, false)];
+        if (size > 24 * 1024 * 1024) throw Exception('MP3/M4A ဖိုင်ကြီးများကို လက်ရှိ version တွင် chunk မခွဲနိုင်သေးပါ။ 24 MB အောက်ဖိုင်ကို အသုံးပြုပါ။');
+        final d = player.duration?.inMilliseconds.toDouble() ?? 0;
+        parts = [Part(source, 0, 0, d / 1000, false)];
       }
       for (var i = 0; i < parts.length; i++) {
         if (!mounted) return;
-        setState(() { status = 'AI စာသားပြောင်းနေပါသည် — ' + (i + 1).toString() + '/' + parts.length.toString(); progress = i / parts.length; });
+        final part = parts[i];
+        setState(() { status = 'အသံစာသားပြောင်းနေသည် — ${i + 1}/${parts.length}'; progress = i / parts.length; });
         final request = http.MultipartRequest('POST', Uri.parse(base + '/audio/transcriptions'))
           ..headers['Authorization'] = 'Bearer ' + apiKey
           ..fields['model'] = model
           ..fields['response_format'] = 'verbose_json'
           ..fields['timestamp_granularities[]'] = 'segment'
-          ..files.add(await http.MultipartFile.fromPath('file', parts[i].file.path));
+          ..files.add(await http.MultipartFile.fromPath('file', part.file.path));
         final streamed = await request.send().timeout(const Duration(minutes: 15));
         final response = await http.Response.fromStream(streamed);
         final body = jsonDecode(response.body);
         if (response.statusCode < 200 || response.statusCode >= 300) {
           final message = body is Map ? (body['error']?['message'] ?? body['message'] ?? response.body).toString() : response.body;
-          throw Exception('API ' + response.statusCode.toString() + ': ' + message);
+          throw Exception('Transcription API ${response.statusCode}: ' + message);
         }
         if (body is! Map<String, dynamic>) throw Exception('verbose_json response မမှန်ပါ။');
         language ??= body['language']?.toString();
+        final raw = <Cue>[];
         final segments = body['segments'];
         if (segments is List) {
           for (final segment in segments) {
             if (segment is! Map) continue;
-            final text = (segment['text'] ?? '').toString().trim();
-            final start = _number(segment['start']), end = _number(segment['end']);
-            if (text.isNotEmpty && end > start) cues.add(Cue(start + parts[i].offset, end + parts[i].offset, text));
+            final t = (segment['text'] ?? '').toString().trim();
+            final st = _number(segment['start']), en = _number(segment['end']);
+            if (t.isNotEmpty && en > st) raw.add(Cue(st, en, t));
           }
+        }
+        final owned = raw.where((c) {
+          final midpoint = (c.start + c.end) / 2 + part.offset;
+          return midpoint >= part.coreStart && (midpoint < part.coreEnd || i == parts.length - 1 && midpoint <= part.coreEnd);
+        }).toList();
+        if (alignmentUrl.isNotEmpty && raw.isNotEmpty) {
+          setState(() { status = 'Forced alignment လုပ်နေသည် — ${i + 1}/${parts.length}'; });
+          final alignRequest = http.MultipartRequest('POST', Uri.parse(alignmentUrl))
+            ..headers['Authorization'] = 'Bearer ' + apiKey
+            ..fields['text'] = raw.map((c) => c.text).join(' ')
+            ..fields['language'] = language ?? ''
+            ..files.add(await http.MultipartFile.fromPath('file', part.file.path));
+          final alignStream = await alignRequest.send().timeout(const Duration(minutes: 15));
+          final alignResponse = await http.Response.fromStream(alignStream);
+          var alignmentUsed = false;
+          if (alignResponse.statusCode >= 200 && alignResponse.statusCode < 300) {
+            final alignedBody = jsonDecode(alignResponse.body);
+            final alignedList = alignedBody is Map ? (alignedBody['words'] ?? alignedBody['segments']) : null;
+            if (alignedList is List) {
+              final aligned = <Cue>[];
+              for (final item in alignedList) {
+                if (item is! Map) continue;
+                final t = (item['text'] ?? item['word'] ?? '').toString().trim();
+                final st = _number(item['start']), en = _number(item['end']);
+                final midpoint = (st + en) / 2 + part.offset;
+                if (t.isNotEmpty && en > st && midpoint >= part.coreStart && (midpoint < part.coreEnd || i == parts.length - 1 && midpoint <= part.coreEnd)) {
+                  aligned.add(Cue(st + part.offset, en + part.offset, t));
+                }
+              }
+              if (aligned.isNotEmpty) { cues.addAll(aligned); alignmentUsed = true; }
+            }
+          }
+          if (!alignmentUsed) {
+            cues.addAll(owned.map((c) => Cue(c.start + part.offset, c.end + part.offset, c.text)));
+            if (mounted) setState(() => status = 'Alignment မရပါ။ မူလ timestamps ကို ဆက်သုံးနေသည်။');
+          }
+        } else {
+          cues.addAll(owned.map((c) => Cue(c.start + part.offset, c.end + part.offset, c.text)));
         }
         if (mounted) setState(() => progress = (i + 1) / parts.length);
       }
       cues.sort((a, b) => a.start.compareTo(b.start));
       if (cues.isEmpty) throw Exception('Timestamp segments မရရှိပါ။ API က verbose_json ကို support လုပ်ရပါမယ်။');
-      if (mounted) setState(() => status = 'ပြီးပါပြီ — ' + cues.length.toString() + ' subtitle segments');
+      if (mounted) setState(() => status = 'ပြီးပါပြီ — ${cues.length} subtitle segments');
       note('ပြီးပါပြီ။ Subtitle စာသားနဲ့ Timing ကို စစ်ဆေးပါ။');
     } catch (e) {
       if (mounted) setState(() => status = 'မအောင်မြင်ပါ — ' + e.toString());
@@ -216,37 +262,36 @@ class _StudioPageState extends State<StudioPage> {
     final raf = await source.open();
     try {
       final header = await raf.read(1024 * 1024);
-      if (header.length < 44 || ascii.decode(header.sublist(0, 4), allowInvalid: true) != 'RIFF' ||
-          ascii.decode(header.sublist(8, 12), allowInvalid: true) != 'WAVE') {
-        throw Exception('မှန်ကန်သော WAV ဖိုင်မဟုတ်ပါ။');
-      }
+      if (header.length < 44 || ascii.decode(header.sublist(0, 4), allowInvalid: true) != 'RIFF' || ascii.decode(header.sublist(8, 12), allowInvalid: true) != 'WAVE') throw Exception('မှန်ကန်သော WAV ဖိုင်မဟုတ်ပါ။');
       final data = ByteData.sublistView(Uint8List.fromList(header));
-      var cursor = 12, dataHeader = -1, dataStart = -1, dataLength = 0, byteRate = 0, format = 0, bits = 0;
+      var cursor = 12, dataHeader = -1, dataStart = -1, dataLength = 0, byteRate = 0, format = 0, bits = 0, blockAlign = 0;
       while (cursor + 8 <= header.length) {
         final id = ascii.decode(header.sublist(cursor, cursor + 4), allowInvalid: true);
         final chunkSize = data.getUint32(cursor + 4, Endian.little);
         if (id == 'fmt ' && chunkSize >= 16 && cursor + 24 <= header.length) {
           format = data.getUint16(cursor + 8, Endian.little);
           byteRate = data.getUint32(cursor + 16, Endian.little);
+          blockAlign = data.getUint16(cursor + 20, Endian.little);
           bits = data.getUint16(cursor + 22, Endian.little);
         }
         if (id == 'data') { dataHeader = cursor; dataStart = cursor + 8; dataLength = chunkSize; break; }
         cursor += 8 + chunkSize + (chunkSize.isOdd ? 1 : 0);
       }
-      if (format != 1 || bits != 16 || byteRate <= 0 || dataStart < 0) {
-        throw Exception('Long audio chunking အတွက် PCM 16-bit WAV လိုအပ်ပါသည်။');
-      }
-      dataLength = math.min(dataLength, (await source.length()) - dataStart);
+      if (format != 1 || bits != 16 || byteRate <= 0 || blockAlign <= 0 || dataStart < 0) throw Exception('Chunking အတွက် PCM 16-bit WAV လိုအပ်ပါသည်။');
+      dataLength = math.min(dataLength, (await source.length()) - dataStart).toInt();
       final prefix = Uint8List.fromList(header.sublist(0, dataStart));
       final temp = await getTemporaryDirectory();
-      final int chunkBytes = math.max(1024, (byteRate * 8 * 60).clamp(1024, 18 * 1024 * 1024)).toInt();
+      final int chunkBytes = (byteRate * 8 * 60) - ((byteRate * 8 * 60) % blockAlign);
+      final int overlapBytes = (byteRate * 8) - ((byteRate * 8) % blockAlign);
+      final int stepBytes = chunkBytes - overlapBytes;
       final result = <Part>[];
-      var offset = 0;
-      while (offset < dataLength) {
-        final int count = math.min(chunkBytes, dataLength - offset).toInt();
-        final int aligned = count - count % 2;
-        await raf.setPosition(dataStart + offset);
-        final audioData = await raf.read(aligned);
+      var coreStartByte = 0;
+      while (coreStartByte < dataLength) {
+        final int readStartByte = coreStartByte > overlapBytes ? coreStartByte - overlapBytes : 0;
+        final int readEndByte = math.min(dataLength, coreStartByte + chunkBytes - (result.isEmpty ? 0 : overlapBytes)).toInt();
+        final int readLength = readEndByte - readStartByte;
+        await raf.setPosition(dataStart + readStartByte);
+        final audioData = await raf.read(readLength - (readLength % blockAlign));
         final outHeader = Uint8List.fromList(prefix);
         final out = ByteData.sublistView(outHeader);
         out.setUint32(4, outHeader.length - 8 + audioData.length, Endian.little);
@@ -254,8 +299,9 @@ class _StudioPageState extends State<StudioPage> {
         final file = File(temp.path + '/ynt_chunk_' + DateTime.now().microsecondsSinceEpoch.toString() + '_' + result.length.toString() + '.wav');
         final sink = await file.open(mode: FileMode.write);
         await sink.writeFrom(outHeader); await sink.writeFrom(audioData); await sink.close();
-        result.add(Part(file, offset / byteRate, true));
-        offset += aligned;
+        final int coreEndByte = math.min(dataLength, coreStartByte + stepBytes).toInt();
+        result.add(Part(file, readStartByte / byteRate, coreStartByte / byteRate, coreEndByte / byteRate, true));
+        coreStartByte = coreEndByte;
       }
       if (result.isEmpty) throw Exception('WAV data မတွေ့ပါ။');
       return result;
@@ -357,7 +403,7 @@ class _StudioPageState extends State<StudioPage> {
         const SizedBox(width: 8),
         _feature(Icons.schedule, 'Timestamps'),
         const SizedBox(width: 8),
-        _feature(Icons.segment, 'Long WAV chunks'),
+        _feature(Icons.segment, 'Overlap chunks'),
       ]),
       const SizedBox(height: 18),
       OutlinedButton.icon(
@@ -411,7 +457,7 @@ class _StudioPageState extends State<StudioPage> {
         ))),
       ],
       const SizedBox(height: 18),
-      const Text('ကန့်သတ်ချက် — Long-file chunking သည် PCM 16-bit WAV အတွက်သာဖြစ်သည်။ MP3/M4A ဖိုင်ကြီးများ၊ chunk overlap/reconciliation နှင့် forced alignment ကို နောက်ထပ်အဆင့်တွင် ထည့်သွင်းစမ်းသပ်ရပါမည်။ API model ၏ timestamp များကို စစ်ဆေးပါ။', style: TextStyle(color: Color(0xFF727D90), fontSize: 11, height: 1.5)),
+      const Text('Chunk overlap ၈ စက္ကန့်ပါဝင်ပြီး ထပ်နေသော subtitle များကို chunk core boundary အလိုက်ဖယ်ရှားသည်။ Forced alignment သည် Settings တွင် ကိုယ်ပိုင် alignment endpoint ထည့်သွင်းထားမှ အလုပ်လုပ်မည်။ PCM 16-bit WAV ကိုသာ အလိုအလျောက် chunk ခွဲနိုင်သေးသည်။', style: TextStyle(color: Color(0xFF727D90), fontSize: 11, height: 1.5)),
     ])),
   );
 
