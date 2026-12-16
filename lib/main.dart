@@ -239,12 +239,12 @@ class _StudioPageState extends State<StudioPage> {
       dataLength = math.min(dataLength, (await source.length()) - dataStart);
       final prefix = Uint8List.fromList(header.sublist(0, dataStart));
       final temp = await getTemporaryDirectory();
-      final chunkBytes = math.max(1024, (byteRate * 8 * 60).clamp(1024, 18 * 1024 * 1024));
+      final int chunkBytes = math.max(1024, (byteRate * 8 * 60).clamp(1024, 18 * 1024 * 1024)).toInt();
       final result = <Part>[];
       var offset = 0;
       while (offset < dataLength) {
-        final count = math.min(chunkBytes, dataLength - offset);
-        final aligned = count - count % 2;
+        final int count = math.min(chunkBytes, dataLength - offset).toInt();
+        final int aligned = count - count % 2;
         await raf.setPosition(dataStart + offset);
         final audioData = await raf.read(aligned);
         final outHeader = Uint8List.fromList(prefix);
