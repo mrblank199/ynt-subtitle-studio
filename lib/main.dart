@@ -281,14 +281,17 @@ class _StudioPageState extends State<StudioPage> {
       dataLength = math.min(dataLength, (await source.length()) - dataStart).toInt();
       final prefix = Uint8List.fromList(header.sublist(0, dataStart));
       final temp = await getTemporaryDirectory();
-      final int chunkBytes = (byteRate * 8 * 60) - ((byteRate * 8 * 60) % blockAlign);
+      final int maxChunkBytes = math.min(byteRate * 8 * 60, 18 * 1024 * 1024).toInt();
+      final int chunkBytes = maxChunkBytes - (maxChunkBytes % blockAlign);
       final int overlapBytes = (byteRate * 8) - ((byteRate * 8) % blockAlign);
-      final int stepBytes = chunkBytes - overlapBytes;
+      final int stepBytes = chunkBytes - (2 * overlapBytes);
+      if (stepBytes <= 0) throw Exception('Audio sample rate အလွန်မြင့်နေပါသည်။');
       final result = <Part>[];
       var coreStartByte = 0;
       while (coreStartByte < dataLength) {
         final int readStartByte = coreStartByte > overlapBytes ? coreStartByte - overlapBytes : 0;
-        final int readEndByte = math.min(dataLength, coreStartByte + chunkBytes - (result.isEmpty ? 0 : overlapBytes)).toInt();
+        final int coreEndByte = math.min(dataLength, coreStartByte + stepBytes).toInt();
+        final int readEndByte = math.min(dataLength, coreEndByte + overlapBytes).toInt();
         final int readLength = readEndByte - readStartByte;
         await raf.setPosition(dataStart + readStartByte);
         final audioData = await raf.read(readLength - (readLength % blockAlign));
@@ -299,7 +302,6 @@ class _StudioPageState extends State<StudioPage> {
         final file = File(temp.path + '/ynt_chunk_' + DateTime.now().microsecondsSinceEpoch.toString() + '_' + result.length.toString() + '.wav');
         final sink = await file.open(mode: FileMode.write);
         await sink.writeFrom(outHeader); await sink.writeFrom(audioData); await sink.close();
-        final int coreEndByte = math.min(dataLength, coreStartByte + stepBytes).toInt();
         result.add(Part(file, readStartByte / byteRate, coreStartByte / byteRate, coreEndByte / byteRate, true));
         coreStartByte = coreEndByte;
       }
