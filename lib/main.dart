@@ -24,7 +24,7 @@ class YntSubtitleStudioApp extends StatelessWidget {
           surface: surface,
         ),
         useMaterial3: true,
-        cardTheme: CardTheme(
+        cardTheme: CardThemeData(
           color: surface,
           elevation: 0,
           shape: RoundedRectangleBorder(
