@@ -219,7 +219,7 @@ class _StudioPageState extends State<StudioPage> {
           var alignmentUsed = false;
           if (alignResponse.statusCode >= 200 && alignResponse.statusCode < 300) {
             final alignedBody = jsonDecode(alignResponse.body);
-            final alignedList = alignedBody is Map ? (alignedBody['words'] ?? alignedBody['segments']) : null;
+            final alignedList = alignedBody is Map ? (alignedBody['words'] ?? alignedBody['word_segments'] ?? alignedBody['segments']) : null;
             if (alignedList is List) {
               final aligned = <Cue>[];
               for (final item in alignedList) {
