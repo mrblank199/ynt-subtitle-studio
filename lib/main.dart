@@ -1,3 +1,8 @@
+// Flutter stable 3.50 currently flags the public Material library as deprecated.
+// Keep using Flutter's supported Material widgets until the replacement package
+// is part of the stable Flutter SDK migration path.
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 
 void main() {
