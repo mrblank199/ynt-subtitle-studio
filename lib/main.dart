@@ -62,7 +62,7 @@ class _StudioPageState extends State<StudioPage> {
       await old?.dispose();
       next.addListener(_videoChanged);
     } catch (e) {
-      await next?.dispose();
+      await next.dispose();
       _msg('Video ဖွင့်မရပါ။ MP4 (H.264) ဖိုင်နဲ့ စမ်းကြည့်ပါ။');
       if (mounted) setState(() => _status = e.toString());
     }
