@@ -55,7 +55,7 @@ class _StudioPageState extends State<StudioPage> {
             textAlign: TextAlign.center,
             style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.4),
           ),
-          duration: const Duration(seconds: 3),
+          duration: const Duration(seconds: 5),
           behavior: SnackBarBehavior.floating,
           backgroundColor: const Color(0xFF39266F),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
