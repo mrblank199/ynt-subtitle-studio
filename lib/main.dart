@@ -405,24 +405,22 @@ class _StudioPageState extends State<StudioPage> {
   void dispose() { _player?.dispose(); super.dispose(); }
 
   Future<void> _pickVideo() async {
-    final r = await FilePicker.platform.pickFiles(type: FileType.custom,
-      allowedExtensions: ['mp4','m4v','mov','mkv','webm','avi']);
+    final r = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['mp4','m4v','mov','mkv','webm','avi'],
+      allowMultiple: false,
+    );
     if (r == null || r.files.isEmpty) return;
     final picked = r.files.single;
-    if (picked.path == null) { _msg('Video ဖိုင်ကို ဖတ်မရပါ။'); return; }
-    try {
-      final appDir = await getApplicationDocumentsDirectory();
-      final videoDir = Directory('${appDir.path}/saved_videos');
-      if (!await videoDir.exists()) await videoDir.create(recursive:true);
-      final safeName = picked.name.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '_');
-      final target = File('${videoDir.path}/${DateTime.now().microsecondsSinceEpoch}_${safeName}');
-      _msg('Video ကို App ထဲသို့ ကူးသိမ်းနေပါသည်…');
-      final saved = await File(picked.path!).copy(target.path);
-      await _openStoredVideo(saved.path, picked.name, resume:false);
-    } catch (e) {
-      _msg('Video ကူးသိမ်းမရပါ။ ဖုန်း Storage နေရာလွတ်ကို စစ်ဆေးပါ။');
-      if (mounted) setState(() => _status = e.toString());
+    final path = picked.path;
+    if (path == null || path.isEmpty) {
+      _msg('ဒီ Video ဖိုင်ကို ဖွင့်ရန် Path မရရှိပါ။ ဖုန်းထဲသိမ်းထားသော ဖိုင်ကို ရွေးပါ။');
+      return;
     }
+    // file_picker already provides an app-readable cached path on Android.
+    // Open it directly instead of copying the entire video into saved_videos.
+    // This removes a second full-file I/O pass before VLC can initialize.
+    await _openStoredVideo(path, picked.name, resume:false);
   }
 
   Future<void> _openStoredVideo(String path, String name, {required bool resume}) async {
