@@ -19,11 +19,11 @@ dependencies:
       name: file_picker
       url: https://pub.flutter-io.cn
     version: ^8.1.7
-  video_player:
+  flutter_vlc_player:
     hosted:
-      name: video_player
+      name: flutter_vlc_player
       url: https://pub.flutter-io.cn
-    version: ^2.9.2
+    version: ^7.4.4
 
 dev_dependencies:
   flutter_test:
