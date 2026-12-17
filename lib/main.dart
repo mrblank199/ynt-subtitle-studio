@@ -17,8 +17,16 @@ class YntApp extends StatelessWidget {
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       brightness: Brightness.dark, useMaterial3: true,
-      scaffoldBackgroundColor: const Color(0xFF090B10),
-      colorScheme: const ColorScheme.dark(primary: Color(0xFF9B8CFF), surface: Color(0xFF171B25)),
+      scaffoldBackgroundColor: const Color(0xFF090713),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Color(0xFF0C0A18), foregroundColor: Colors.white,
+        elevation: 0, centerTitle: false, surfaceTintColor: Colors.transparent,
+      ),
+      cardTheme: CardThemeData(color: Color(0xFF171426), elevation: 0, margin: EdgeInsets.only(bottom: 9)),
+      colorScheme: const ColorScheme.dark(
+        primary: Color(0xFF9B55FF), secondary: Color(0xFFB78AFF),
+        surface: Color(0xFF171426), onSurface: Colors.white,
+      ),
     ),
     home: const AppSplashScreen(),
   );
@@ -505,7 +513,14 @@ class _StudioPageState extends State<StudioPage> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter, end: Alignment.bottomCenter,
+            colors: [Color(0xFF100B20), Color(0xFF090713), Color(0xFF070610)],
+          ),
+        ),
+        child: SafeArea(
         child: Column(
           children: [
             if (_watchHistory.isNotEmpty) _historyPanel(),
@@ -528,7 +543,8 @@ class _StudioPageState extends State<StudioPage> {
                 decoration: BoxDecoration(
                   color: Colors.black,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFF303747)),
+                  border: Border.all(color: const Color(0xFF6334B8), width: 1.1),
+                  boxShadow: const [BoxShadow(color: Color(0x222D0B68), blurRadius: 22, spreadRadius: 1)],
                 ),
                 child: p == null
                     ? const AspectRatio(
@@ -704,11 +720,36 @@ class _StudioPageState extends State<StudioPage> {
                   children: [
                     Expanded(
                       child: Text(
-                        'SUBTITLES  •  ${_cues.where((cue) => cue.edited).length} / ${_cues.length} EDITED',
-                        style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1),
+                        'SUBTITLES',
+                        style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1, color: Color(0xFFBFA9FF), fontSize: 11),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(colors: [Color(0xFF7136D8), Color(0xFF4B20A8)]),
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: const [BoxShadow(color: Color(0x443F13A0), blurRadius: 12)],
+                      ),
+                      child: Text(
+                        '${_cues.where((cue) => cue.edited).length} / ${_cues.length} EDITED',
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .4),
                       ),
                     ),
                   ],
+                ),
+              ),
+            if (_cues.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: LinearProgressIndicator(
+                    value: _cues.isEmpty ? 0 : _cues.where((cue) => cue.edited).length / _cues.length,
+                    minHeight: 4,
+                    backgroundColor: const Color(0xFF28213D),
+                    color: const Color(0xFF9B55FF),
+                  ),
                 ),
               ),
             // Only this lower section scrolls. The video remains pinned above.
@@ -736,6 +777,7 @@ class _StudioPageState extends State<StudioPage> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -791,13 +833,17 @@ class _StudioPageState extends State<StudioPage> {
 
   Widget _cueTile(int i) {
     final c=_cues[i], active=i==_active;
-    return Card(color:active?const Color(0xFF292448):const Color(0xFF151923),
-      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13),
-        side:BorderSide(color:active?const Color(0xFF9B8CFF):const Color(0xFF282E3B))),
+    return Card(color:active?const Color(0xFF34205C):const Color(0xFF171426),
+      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),
+        side:BorderSide(color:active?const Color(0xFFB16BFF):const Color(0xFF302747), width:active?1.3:0.8)),
       child:ListTile(onTap:()=>_seek(i),contentPadding:const EdgeInsets.fromLTRB(13,5,5,5),
         leading:Container(width:32,height:32,alignment:Alignment.center,
-          decoration:BoxDecoration(color:active?const Color(0xFF6E5BCB):const Color(0xFF242A38),
-            borderRadius:BorderRadius.circular(9)),
+          decoration:BoxDecoration(
+            gradient: active
+              ? const LinearGradient(colors:[Color(0xFF9B55FF),Color(0xFF5725B8)])
+              : null,
+            color:active?null:const Color(0xFF29223D),
+            borderRadius:BorderRadius.circular(10)),
           child:Text((i+1).toString(),style:const TextStyle(fontSize:11,fontWeight:FontWeight.w800))),
         title:Text(c.text,maxLines:4,overflow:TextOverflow.ellipsis,style:TextStyle(height:1.4,
           fontWeight:active?FontWeight.w800:FontWeight.w500,color:active?Colors.white:const Color(0xFFE2E5ED))),
