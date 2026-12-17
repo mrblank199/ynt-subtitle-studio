@@ -183,11 +183,188 @@ class _StudioPageState extends State<StudioPage> {
   int _lastProgressSave = 0;
   static const String _historyKey = 'hk_subtitle_watch_history_v1';
   VlcPlayerValue? get _value => _player?.value;
+  int _selectedTab = 0;
+  final Set<int> _selectedCues = {};
+  final List<List<Map<String,dynamic>>> _undoStack = [];
+  final List<List<Map<String,dynamic>>> _redoStack = [];
+  double _previewFontSize = 16;
+  Color _previewColor = Colors.white;
+  static const String _projectKey = 'hk_subtitle_autosave_v1';
+  bool _selectMode = false;
+
+  List<Map<String,dynamic>> _snapshot() => _cues.map((x)=>{'start':x.start,'end':x.end,'text':x.text,'edited':x.edited}).toList();
+  void _rememberUndo() {
+    _undoStack.add(_snapshot());
+    if(_undoStack.length>40)_undoStack.removeAt(0);
+    _redoStack.clear();
+  }
+  Future<void> _autoSaveProject() async {
+    if(_cues.isEmpty)return;
+    final p=await SharedPreferences.getInstance();
+    await p.setString(_projectKey,jsonEncode(_snapshot()));
+  }
+  Future<void> _restoreAutoSave() async {
+    try {
+      final p=await SharedPreferences.getInstance();
+      final raw=p.getString(_projectKey);
+      if(raw==null||_cues.isNotEmpty)return;
+      final rows=(jsonDecode(raw) as List).whereType<Map>();
+      final restored=rows.map((m){
+        final x=Cue((m['start'] as num).toDouble(),(m['end'] as num).toDouble(),m['text'] as String);
+        x.edited=m['edited'] as bool? ?? false;return x;
+      }).toList();
+      if(restored.isNotEmpty&&mounted)setState(()=>_cues..clear()..addAll(restored));
+    } catch (_) {}
+  }
+  List<Cue> _fromSnapshot(List<Map<String,dynamic>> rows)=>rows.map((m){
+    final x=Cue((m['start'] as num).toDouble(),(m['end'] as num).toDouble(),m['text'] as String);
+    x.edited=m['edited'] as bool? ?? false;return x;
+  }).toList();
+  Future<void> _undo() async {
+    if(_undoStack.isEmpty){_msg('Undo လုပ်ရန် မရှိသေးပါ။');return;}
+    _redoStack.add(_snapshot());final old=_undoStack.removeLast();
+    setState((){_cues..clear()..addAll(_fromSnapshot(old));_active=-1;});
+    await _autoSaveProject();
+  }
+  Future<void> _redo() async {
+    if(_redoStack.isEmpty){_msg('Redo လုပ်ရန် မရှိသေးပါ။');return;}
+    _undoStack.add(_snapshot());final next=_redoStack.removeLast();
+    setState((){_cues..clear()..addAll(_fromSnapshot(next));_active=-1;});
+    await _autoSaveProject();
+  }
+  Future<void> _findReplace() async {
+    final a=TextEditingController(),b=TextEditingController();
+    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('Find & Replace'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:a,decoration:const InputDecoration(labelText:'ရှာမည့်စာသား')),
+        TextField(controller:b,decoration:const InputDecoration(labelText:'အစားထိုးမည့်စာသား')),
+      ]),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('ပိတ်မည်')),
+        FilledButton(onPressed:(){
+          if(a.text.isEmpty)return;
+          final hits=_cues.where((x)=>x.text.contains(a.text)).length;
+          if(hits==0){_msg('မတွေ့ပါ။');return;}
+          _rememberUndo();
+          setState(()=>_cues.where((x)=>x.text.contains(a.text)).forEach((x){x.text=x.text.replaceAll(a.text,b.text);x.edited=true;}));
+          _autoSaveProject();Navigator.pop(ctx);_msg(hits.toString()+' ကြောင်း အစားထိုးပြီးပါပြီ။');
+        },child:const Text('Replace All')),
+      ],
+    ));
+    a.dispose();b.dispose();
+  }
+  Future<void> _adjustSync() async {
+    double offset=0;
+    await showDialog<void>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,local)=>AlertDialog(
+      title:const Text('Sync Adjustment'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text((offset>=0?'+':'')+offset.toStringAsFixed(1)+' sec'),
+        Slider(min:-10,max:10,divisions:200,value:offset,onChanged:(v)=>local(()=>offset=v)),
+        const Text('အပေါင်း = နောက်ကျ၊ အနုတ် = စော',style:TextStyle(fontSize:11)),
+      ]),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('မလုပ်တော့ပါ')),
+        FilledButton(onPressed:(){
+          _rememberUndo();
+          setState(()=>_cues.forEach((x){x.start=(x.start+offset).clamp(0,double.infinity);x.end=(x.end+offset).clamp(0,double.infinity);x.edited=true;}));
+          _autoSaveProject();Navigator.pop(ctx);
+        },child:const Text('အသုံးပြုမည်')),
+      ],
+    )));
+  }
+  void _toggleSelection(int i)=>setState(()=>_selectedCues.contains(i)?_selectedCues.remove(i):_selectedCues.add(i));
+  Future<void> _multiEdit() async {
+    if(_selectedCues.isEmpty){_msg('Subtitle များကို အရင်ရွေးပါ။');return;}
+    final prefix=TextEditingController();
+    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text(_selectedCues.length.toString()+' ကြောင်းကို တစ်ပြိုင်နက်ပြင်ရန်'),
+      content:TextField(controller:prefix,decoration:const InputDecoration(labelText:'စာသားအစတွင် ထည့်ရန်')),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('ပိတ်မည်')),
+        FilledButton(onPressed:(){
+          _rememberUndo();
+          setState(()=>_selectedCues.forEach((i){_cues[i].text=prefix.text+_cues[i].text;_cues[i].edited=true;}));
+          _selectedCues.clear();_autoSaveProject();Navigator.pop(ctx);
+        },child:const Text('အသုံးပြုမည်')),
+      ],
+    ));
+    prefix.dispose();
+  }
+  String _assStamp(double value) {
+    final cs=(value*100).round(),h=cs~/360000,m=(cs~/6000)%60,s=(cs~/100)%60,cc=cs%100;
+    String two(int n)=>n.toString().padLeft(2,'0');
+    return h.toString()+':'+two(m)+':'+two(s)+'.'+two(cc);
+  }
+  Future<void> _exportAs(String format) async {
+    if(_cues.isEmpty)return;
+    final out=StringBuffer();
+    if(format=='ass'){
+      out.write('[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,1,2,1,2,20,20,30,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n');
+      for(final x in _cues)out.writeln('Dialogue: 0,'+_assStamp(x.start)+','+_assStamp(x.end)+',Default,,0,0,0,,'+x.text.replaceAll('\n',r'\N'));
+    } else {
+      if(format=='vtt')out.write('WEBVTT\n\n');
+      for(var i=0;i<_cues.length;i++){
+        final x=_cues[i];
+        if(format=='srt')out.writeln((i+1).toString());
+        final sep=format=='vtt'?'.':',';
+        out.writeln(_stamp(x.start).replaceAll(',',sep)+' --> '+_stamp(x.end).replaceAll(',',sep));
+        out.writeln(x.text);out.writeln();
+      }
+    }
+    final ext=format;
+    final bytes=Uint8List.fromList([0xEF,0xBB,0xBF,...utf8.encode(out.toString())]);
+    final path=await FilePicker.platform.saveFile(dialogTitle:format.toUpperCase()+' သိမ်းရန်',
+      fileName:'hk_subtitles.'+ext,type:FileType.custom,allowedExtensions:[ext],bytes:bytes);
+    if(path!=null)_msg(format.toUpperCase()+' ဖိုင် သိမ်းပြီးပါပြီ။');
+  }
+  Widget _timelinePage() => _cues.isEmpty?const Center(child:Text('SRT ဖိုင်ကို အရင်ဖွင့်ပါ။')):
+    ListView.builder(padding:const EdgeInsets.all(12),itemCount:_cues.length,itemBuilder:(ctx,i){
+      final x=_cues[i];return Card(child:ListTile(
+        leading:Text(_clock(Duration(milliseconds:(x.start*1000).round()))),
+        title:Text(x.text,maxLines:2,overflow:TextOverflow.ellipsis),
+        subtitle:Padding(padding:const EdgeInsets.only(top:7),child:LinearProgressIndicator(
+          value:(_value?.duration.inMilliseconds??0)>0?(x.start*1000/_value!.duration.inMilliseconds).clamp(0.0,1.0):0)),
+        onTap:()=>_seek(i),trailing:IconButton(onPressed:()=>_edit(i),icon:const Icon(Icons.edit)),
+      ));
+    });
+  Widget _stylePage()=>ListView(padding:const EdgeInsets.all(18),children:[
+    const Text('SUBTITLE STYLE PREVIEW',style:TextStyle(fontWeight:FontWeight.w900,color:Color(0xFFBFA9FF))),
+    const SizedBox(height:16),
+    Container(height:150,alignment:Alignment.center,padding:const EdgeInsets.all(16),
+      decoration:BoxDecoration(color:Colors.black,borderRadius:BorderRadius.circular(16),border:Border.all(color:const Color(0xFF6334B8))),
+      child:Text(_active>=0?_cues[_active].text:'Anime subtitle preview',textAlign:TextAlign.center,
+        style:TextStyle(fontSize:_previewFontSize,color:_previewColor,fontWeight:FontWeight.w800))),
+    const SizedBox(height:16),Text('Font Size '+_previewFontSize.round().toString()),
+    Slider(min:12,max:36,value:_previewFontSize,onChanged:(v)=>setState(()=>_previewFontSize=v)),
+    const Text('Text Color'),
+    Wrap(spacing:12,children:[for(final color in [Colors.white,Colors.yellow,Colors.cyan,Colors.pink,Colors.lightGreen])
+      GestureDetector(onTap:()=>setState(()=>_previewColor=color),child:CircleAvatar(radius:15,backgroundColor:color,
+        child:_previewColor==color?const Icon(Icons.check,color:Colors.black,size:16):null))]),
+  ]);
+  Widget _toolsPage()=>ListView(padding:const EdgeInsets.all(14),children:[
+    Card(child:ListTile(leading:const Icon(Icons.search),title:const Text('Find & Replace'),onTap:_findReplace)),
+    Card(child:ListTile(leading:const Icon(Icons.sync),title:const Text('Sync Adjustment'),onTap:_adjustSync)),
+    Card(child:ListTile(leading:const Icon(Icons.checklist),title:const Text('Multi-Select Editing'),
+      subtitle:Text(_selectedCues.length.toString()+' ခု ရွေးထားသည်'),onTap:_multiEdit)),
+    Card(child:ListTile(leading:const Icon(Icons.undo),title:const Text('Undo / Redo'),
+      trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+        IconButton(onPressed:_undo,icon:const Icon(Icons.undo)),IconButton(onPressed:_redo,icon:const Icon(Icons.redo))]))),
+    Card(child:ListTile(leading:const Icon(Icons.save),title:const Text('Auto Save Project'),
+      subtitle:const Text('ပြင်ဆင်မှုများကို ဖုန်းထဲ အလိုအလျောက်သိမ်းသည်'))),
+    Card(child:ListTile(leading:const Icon(Icons.file_download),title:const Text('Export SRT / ASS / VTT'),
+      onTap:()=>showModalBottomSheet(context:context,builder:(ctx)=>SafeArea(child:Wrap(children:[
+        for(final fmt in ['srt','ass','vtt'])ListTile(title:Text('Export '+fmt.toUpperCase()),onTap:(){Navigator.pop(ctx);_exportAs(fmt);})
+      ]))))),
+  ]);
+  Widget _navigationPage()=>_selectedTab==1?_timelinePage():_selectedTab==2?_stylePage():_toolsPage();
+
 
   @override
   void initState() {
     super.initState();
     _loadWatchHistory();
+    _restoreAutoSave();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -437,11 +614,13 @@ class _StudioPageState extends State<StudioPage> {
         FilledButton(onPressed:(){
           final s=double.tryParse(start.text.trim()), e=double.tryParse(end.text.trim());
           if(s==null||e==null||s<0||e<=s||text.text.trim().isEmpty){_msg('စာသားနဲ့ အချိန်ကို စစ်ဆေးပါ။');return;}
+          _rememberUndo();
           setState((){
             cue.start=s; cue.end=e;
             cue.text=text.text.trim().replaceAll(RegExp(r'<br\s*/?>',caseSensitive:false),'\n');
             cue.edited = true;
             _cues.sort((a,b)=>a.start.compareTo(b.start)); _active=-1;
+            _autoSaveProject();
           });
           Navigator.pop(ctx);
         },child:const Text('သိမ်းမည်')),
@@ -460,20 +639,7 @@ class _StudioPageState extends State<StudioPage> {
     String two(int n)=>n.toString().padLeft(2,'0');
     return two(h)+':'+two(m)+':'+two(s)+','+milli.toString().padLeft(3,'0');
   }
-  Future<void> _export() async {
-    if (_cues.isEmpty) return;
-    final out=StringBuffer();
-    for(var i=0;i<_cues.length;i++){
-      out.writeln((i+1).toString());
-      out.writeln(_stamp(_cues[i].start)+' --> '+_stamp(_cues[i].end));
-      out.writeln(_cues[i].text.replaceAll(RegExp(r'<br\s*/?>',caseSensitive:false),'\n'));
-      out.writeln();
-    }
-    final bytes=Uint8List.fromList([0xEF,0xBB,0xBF,...utf8.encode(out.toString())]);
-    final path=await FilePicker.platform.saveFile(dialogTitle:'SRT သိမ်းရန်',
-      fileName:'ynt_subtitles.srt',type:FileType.custom,allowedExtensions:['srt'],bytes:bytes);
-    if(path!=null)_msg('ပြင်ဆင်ထားသော SRT ကို သိမ်းပြီးပါပြီ။');
-  }
+  Future<void> _export() => _exportAs('srt');
   void _msg(String s) {
     if(!mounted)return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s),behavior:SnackBarBehavior.floating));
@@ -513,7 +679,7 @@ class _StudioPageState extends State<StudioPage> {
           ),
         ],
       ),
-      body: DecoratedBox(
+      body: _selectedTab == 0 ? DecoratedBox(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter, end: Alignment.bottomCenter,
@@ -617,9 +783,9 @@ class _StudioPageState extends State<StudioPage> {
                                           subtitle,
                                           textAlign: TextAlign.center,
                                           style: const TextStyle(
-                                            fontSize: 16,
+                                            fontSize: _previewFontSize,
                                             height: 1.3,
-                                            color: Colors.white,
+                                            color: _previewColor,
                                             fontWeight: FontWeight.w700,
                                             shadows: [Shadow(blurRadius: 3, color: Colors.black)],
                                           ),
@@ -713,6 +879,11 @@ class _StudioPageState extends State<StudioPage> {
                 ],
               ),
             ),
+            if (_selectMode) Padding(padding:const EdgeInsets.symmetric(horizontal:14),child:Row(children:[
+              Text(_selectedCues.length.toString()+' selected'),const Spacer(),
+              TextButton(onPressed:_multiEdit,child:const Text('Edit selected')),
+              TextButton(onPressed:()=>setState(()=>_selectMode=false),child:const Text('Done')),
+            ])),
             if (_cues.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 2, 14, 5),
@@ -778,6 +949,18 @@ class _StudioPageState extends State<StudioPage> {
           ],
         ),
       ),
+      ) : _navigationPage(),
+      bottomNavigationBar: NavigationBar(
+        backgroundColor: const Color(0xFF100B20),
+        indicatorColor: const Color(0xFF4B2A80),
+        selectedIndex: _selectedTab,
+        onDestinationSelected: (i)=>setState(()=>_selectedTab=i),
+        destinations: const [
+          NavigationDestination(icon:Icon(Icons.movie_outlined),selectedIcon:Icon(Icons.movie),label:'Editor'),
+          NavigationDestination(icon:Icon(Icons.timeline),label:'Timeline'),
+          NavigationDestination(icon:Icon(Icons.palette_outlined),label:'Style'),
+          NavigationDestination(icon:Icon(Icons.tune),label:'Tools'),
+        ],
       ),
     );
   }
@@ -833,11 +1016,12 @@ class _StudioPageState extends State<StudioPage> {
 
   Widget _cueTile(int i) {
     final c=_cues[i], active=i==_active;
+    final selected=_selectedCues.contains(i);
     return Card(color:active?const Color(0xFF34205C):const Color(0xFF171426),
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),
         side:BorderSide(color:active?const Color(0xFFB16BFF):const Color(0xFF302747), width:active?1.3:0.8)),
-      child:ListTile(onTap:()=>_seek(i),contentPadding:const EdgeInsets.fromLTRB(13,5,5,5),
-        leading:Container(width:32,height:32,alignment:Alignment.center,
+      child:ListTile(onTap:()=>_selectMode?_toggleSelection(i):_seek(i),onLongPress:()=>setState(()=>_selectMode=true),contentPadding:const EdgeInsets.fromLTRB(13,5,5,5),
+        leading:_selectMode?Checkbox(value:selected,onChanged:(_)=>_toggleSelection(i)):Container(width:32,height:32,alignment:Alignment.center,
           decoration:BoxDecoration(
             gradient: active
               ? const LinearGradient(colors:[Color(0xFF9B55FF),Color(0xFF5725B8)])
@@ -849,7 +1033,10 @@ class _StudioPageState extends State<StudioPage> {
           fontWeight:active?FontWeight.w800:FontWeight.w500,color:active?Colors.white:const Color(0xFFE2E5ED))),
         subtitle:Padding(padding:const EdgeInsets.only(top:5),child:Text(_stamp(c.start)+'  →  '+_stamp(c.end),
           style:const TextStyle(fontSize:10,color:Color(0xFF929BAD)))),
-        trailing:IconButton(onPressed:()=>_edit(i),icon:const Icon(Icons.edit_outlined,size:19)),
+        trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+          if(!_selectMode)IconButton(onPressed:()=>_edit(i),icon:const Icon(Icons.edit_outlined,size:19)),
+          if(!_selectMode)IconButton(onPressed:()=>setState(()=>_selectMode=true),icon:const Icon(Icons.checklist,size:19)),
+        ]),
       ));
   }
 }
