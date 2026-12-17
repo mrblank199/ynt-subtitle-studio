@@ -24,5 +24,6 @@ Flutter Android app for watching local videos with SRT subtitles and editing sub
 ## Notes
 
 - No AI, speech recognition, hosted AI service, API token, or backend is used.
-- Supported video containers depend on Android device codec support. MP4 with H.264/AAC is recommended.
-- The Android build still needs to be verified in FlutLab on the target project.
+- Video playback uses the VLC native engine (LibVLC), which supports a wider range of containers and codecs than Android's default player. Actual playback still depends on the media file, device architecture, and available VLC decoders.
+- VLC bundles native Android libraries, so the APK will be larger than the previous `video_player` build.
+- The Android build and playback still need to be verified in FlutLab on a physical Android device.
