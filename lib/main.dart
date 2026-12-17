@@ -268,39 +268,26 @@ class _StudioPageState extends State<StudioPage> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Video ရွေးရန်',
+            onPressed: _pickVideo,
+            icon: const Icon(Icons.video_library_outlined),
+          ),
+          IconButton(
+            tooltip: 'SRT ဖွင့်ရန်',
+            onPressed: _pickSrt,
+            icon: const Icon(Icons.subtitles_outlined),
+          ),
+          IconButton(
+            tooltip: 'SRT သိမ်းရန်',
             onPressed: _cues.isEmpty ? null : _export,
-            icon: const Icon(Icons.file_download_outlined),
+            icon: const Icon(Icons.save_alt_rounded),
           ),
         ],
       ),
       body: SafeArea(
         child: Column(
           children: [
-            // Fixed top area: this player stays visible while the subtitle list scrolls.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _pickVideo,
-                      icon: const Icon(Icons.video_library_outlined, size: 18),
-                      label: const Text('Video ရွေးရန်'),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _pickSrt,
-                      icon: const Icon(Icons.closed_caption_outlined, size: 18),
-                      label: const Text('SRT ဖွင့်ရန်'),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            // Video and SRT actions are icon-only buttons beside Save in the app bar.
             if (_videoFile != null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
