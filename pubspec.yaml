@@ -2,17 +2,37 @@ name: ynt_subtitle_studio
 description: Video player and SRT subtitle editor.
 publish_to: "none"
 version: 1.0.0+2
+
 environment:
   sdk: ">=3.4.0 <4.0.0"
+
 dependencies:
   flutter:
     sdk: flutter
-  cupertino_icons: ^1.0.8
-  file_picker: ^8.1.7
-  video_player: ^2.9.2
+  cupertino_icons:
+    hosted:
+      name: cupertino_icons
+      url: https://pub.flutter-io.cn
+    version: ^1.0.8
+  file_picker:
+    hosted:
+      name: file_picker
+      url: https://pub.flutter-io.cn
+    version: ^8.1.7
+  video_player:
+    hosted:
+      name: video_player
+      url: https://pub.flutter-io.cn
+    version: ^2.9.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^4.0.0
+  flutter_lints:
+    hosted:
+      name: flutter_lints
+      url: https://pub.flutter-io.cn
+    version: ^4.0.0
+
 flutter:
   uses-material-design: true
