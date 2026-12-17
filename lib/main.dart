@@ -137,6 +137,7 @@ class Cue {
   Cue(this.start, this.end, this.text);
   double start, end;
   String text;
+  bool edited = false;
 }
 
 class WatchEntry {
@@ -431,6 +432,7 @@ class _StudioPageState extends State<StudioPage> {
           setState((){
             cue.start=s; cue.end=e;
             cue.text=text.text.trim().replaceAll(RegExp(r'<br\s*/?>',caseSensitive:false),'\n');
+            cue.edited = true;
             _cues.sort((a,b)=>a.start.compareTo(b.start)); _active=-1;
           });
           Navigator.pop(ctx);
@@ -681,7 +683,7 @@ class _StudioPageState extends State<StudioPage> {
                   children: [
                     Expanded(
                       child: Text(
-                        'SUBTITLES  •  ${_active >= 0 ? _active + 1 : 0} / ${_cues.length}',
+                        'SUBTITLES  •  ${_cues.where((cue) => cue.edited).length} / ${_cues.length} EDITED',
                         style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1),
                       ),
                     ),
