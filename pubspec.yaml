@@ -24,6 +24,16 @@ dependencies:
       name: flutter_vlc_player
       url: https://pub.flutter-io.cn
     version: ^7.4.4
+  path_provider:
+    hosted:
+      name: path_provider
+      url: https://pub.flutter-io.cn
+    version: ^2.1.5
+  shared_preferences:
+    hosted:
+      name: shared_preferences
+      url: https://pub.flutter-io.cn
+    version: ^2.5.3
 
 dev_dependencies:
   flutter_test:
