@@ -20,7 +20,116 @@ class YntApp extends StatelessWidget {
       scaffoldBackgroundColor: const Color(0xFF090B10),
       colorScheme: const ColorScheme.dark(primary: Color(0xFF9B8CFF), surface: Color(0xFF171B25)),
     ),
-    home: const StudioPage(),
+    home: const AppSplashScreen(),
+  );
+}
+
+class AppSplashScreen extends StatefulWidget {
+  const AppSplashScreen({super.key});
+  @override
+  State<AppSplashScreen> createState() => _AppSplashScreenState();
+}
+
+class _AppSplashScreenState extends State<AppSplashScreen> {
+  bool _show = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds:180), () {
+      if (mounted) setState(() => _show = true);
+    });
+    Future.delayed(const Duration(milliseconds:2400), () {
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder(
+          pageBuilder: (_, animation, secondaryAnimation) => const StudioPage(),
+          transitionsBuilder: (_, animation, secondaryAnimation, child) =>
+            FadeTransition(opacity:animation, child:child),
+          transitionDuration: const Duration(milliseconds:350),
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xFF090B10),
+    body: Stack(
+      children: [
+        Positioned(top:-110,right:-90,child:Container(
+          width:300,height:300,
+          decoration:BoxDecoration(shape:BoxShape.circle,
+            gradient:RadialGradient(colors:[
+              const Color(0xFF7057D8).withOpacity(0.22),
+              const Color(0xFF090B10).withOpacity(0),
+            ])),
+        )),
+        Center(
+          child: AnimatedOpacity(
+            opacity:_show ? 1 : 0,
+            duration:const Duration(milliseconds:700),
+            curve:Curves.easeOut,
+            child: AnimatedScale(
+              scale:_show ? 1 : 0.88,
+              duration:const Duration(milliseconds:700),
+              curve:Curves.easeOutBack,
+              child:Column(
+                mainAxisSize:MainAxisSize.min,
+                children:[
+                  Container(
+                    width:104,height:104,
+                    decoration:BoxDecoration(
+                      borderRadius:BorderRadius.circular(30),
+                      gradient:const LinearGradient(
+                        begin:Alignment.topLeft,end:Alignment.bottomRight,
+                        colors:[Color(0xFFB7A8FF),Color(0xFF6049C6),Color(0xFF30235F)],
+                      ),
+                      boxShadow:[
+                        BoxShadow(color:const Color(0xFF8068E8).withOpacity(0.30),
+                          blurRadius:36,spreadRadius:2),
+                      ],
+                    ),
+                    child:const Center(
+                      child:Text('HK',style:TextStyle(
+                        color:Colors.white,fontSize:43,fontWeight:FontWeight.w900,
+                        letterSpacing:-2,
+                        shadows:[Shadow(color:Color(0x66000000),blurRadius:8,offset:Offset(0,3))],
+                      )),
+                    ),
+                  ),
+                  const SizedBox(height:25),
+                  const Text('HK SUBTITLE EDITOR',style:TextStyle(
+                    color:Colors.white,fontSize:19,fontWeight:FontWeight.w900,
+                    letterSpacing:1.3,
+                  )),
+                  const SizedBox(height:8),
+                  const Text('VIDEO  •  SUBTITLE  •  EDIT',style:TextStyle(
+                    color:Color(0xFF9EA7B8),fontSize:10,fontWeight:FontWeight.w700,
+                    letterSpacing:2.1,
+                  )),
+                  const SizedBox(height:38),
+                  SizedBox(width:94,child:ClipRRect(
+                    borderRadius:BorderRadius.circular(10),
+                    child:const LinearProgressIndicator(
+                      minHeight:3,
+                      backgroundColor:Color(0xFF252A38),
+                      color:Color(0xFF9B8CFF),
+                    ),
+                  )),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const Positioned(
+          left:0,right:0,bottom:34,
+          child:Text('Developer by kyal yaung min lay',
+            textAlign:TextAlign.center,
+            style:TextStyle(color:Color(0xFF737D91),fontSize:10,letterSpacing:0.5)),
+        ),
+      ],
+    ),
   );
 }
 
