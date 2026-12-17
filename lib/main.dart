@@ -267,7 +267,7 @@ class _StudioPageState extends State<StudioPage> {
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('မလုပ်တော့ပါ')),
         FilledButton(onPressed:(){
           _rememberUndo();
-          setState(()=>_cues.forEach((x){x.start=(x.start+offset).clamp(0,double.infinity);x.end=(x.end+offset).clamp(0,double.infinity);x.edited=true;}));
+          setState(()=>_cues.forEach((x){x.start=(x.start+offset).clamp(0,double.infinity).toDouble();x.end=(x.end+offset).clamp(0,double.infinity).toDouble();x.edited=true;}));
           _autoSaveProject();Navigator.pop(ctx);
         },child:const Text('အသုံးပြုမည်')),
       ],
