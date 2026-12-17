@@ -390,7 +390,7 @@ class _StudioPageState extends State<StudioPage> {
                               children: [
                                 Slider(
                                   value: v != null && v.duration.inMilliseconds > 0
-                                      ? (v.position.inMilliseconds / v.duration.inMilliseconds).clamp(0.0, 1.0)
+                                      ? (v.position.inMilliseconds / v.duration.inMilliseconds).clamp(0.0, 1.0).toDouble()
                                       : 0.0,
                                   onChanged: v != null && v.duration.inMilliseconds > 0
                                       ? (progress) => p.seekTo(Duration(
