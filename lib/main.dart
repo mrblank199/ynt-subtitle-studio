@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:video_player/video_player.dart';
+import 'package:flutter_vlc_player/vlc_player_flutter.dart';
 
 void main() => runApp(const YntApp());
 
@@ -35,13 +35,13 @@ class StudioPage extends StatefulWidget {
 }
 
 class _StudioPageState extends State<StudioPage> {
-  VideoPlayerController? _player;
+  VlcPlayerController? _player;
   PlatformFile? _videoFile, _srtFile;
   final List<Cue> _cues = [];
   int _active = -1;
   bool _showAll = true;
   String _status = 'Video နဲ့ SRT ဖိုင်ကို ရွေးပြီး စတင်အသုံးပြုနိုင်ပါပြီ။';
-  VideoPlayerValue? get _value => _player != null && _player!.value.isInitialized ? _player!.value : null;
+  VlcPlayerValue? get _value => _player?.value;
 
   @override
   void initState() {
@@ -74,18 +74,27 @@ class _StudioPageState extends State<StudioPage> {
     if (r == null || r.files.isEmpty) return;
     final f = r.files.single;
     if (f.path == null) { _msg('Video ဖိုင်ကို ဖတ်မရပါ။'); return; }
-    final next = VideoPlayerController.file(File(f.path!));
+    VlcPlayerController? next;
     try {
-      await next.initialize();
-      await next.setLooping(false);
+      next = VlcPlayerController.file(
+        File(f.path!),
+        autoPlay: false,
+        hwAcc: HwAcc.auto,
+      );
       final old = _player;
-      if (!mounted) { await next.dispose(); return; }
-      setState(() { _player = next; _videoFile = f; _active = -1; _status = 'Video အဆင်သင့်ဖြစ်ပါပြီ။'; });
-      await old?.dispose();
+      old?.removeListener(_videoChanged);
       next.addListener(_videoChanged);
+      if (!mounted) { await next.dispose(); return; }
+      setState(() {
+        _player = next;
+        _videoFile = f;
+        _active = -1;
+        _status = 'VLC က Video ကို ဖွင့်နေပါသည်…';
+      });
+      await old?.dispose();
     } catch (e) {
-      await next.dispose();
-      _msg('Video ဖွင့်မရပါ။ MP4 (H.264) ဖိုင်နဲ့ စမ်းကြည့်ပါ။');
+      await next?.dispose();
+      _msg('Video ဖွင့်မရပါ။ ဖိုင်ပျက်နေခြင်း သို့မဟုတ် မထောက်ပံ့သော Codec ဖြစ်နိုင်ပါသည်။');
       if (mounted) setState(() => _status = e.toString());
     }
   }
@@ -93,6 +102,11 @@ class _StudioPageState extends State<StudioPage> {
   void _videoChanged() {
     final v = _value;
     if (v == null || !mounted) return;
+    if (v.hasError) {
+      setState(() => _status = 'Video ဖွင့်မရပါ: ' + v.errorDescription);
+      return;
+    }
+    if (!v.isInitialized) return;
     final t = v.position.inMilliseconds / 1000.0;
     var found = -1;
     for (var i = 0; i < _cues.length; i++) {
@@ -304,7 +318,7 @@ class _StudioPageState extends State<StudioPage> {
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: const Color(0xFF303747)),
                 ),
-                child: v == null || p == null
+                child: p == null
                     ? const AspectRatio(
                         aspectRatio: 16 / 9,
                         child: Center(
@@ -323,12 +337,22 @@ class _StudioPageState extends State<StudioPage> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           AspectRatio(
-                            aspectRatio: v.aspectRatio > 0 ? v.aspectRatio : 16 / 9,
+                            aspectRatio: v != null && v.isInitialized && v.aspectRatio > 0
+                                ? v.aspectRatio : 16 / 9,
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
-                                VideoPlayer(p),
-                                if (subtitle.isNotEmpty)
+                                Positioned.fill(
+                                  child: VlcPlayer(
+                                    controller: p,
+                                    aspectRatio: v != null && v.isInitialized && v.aspectRatio > 0
+                                        ? v.aspectRatio : 16 / 9,
+                                    placeholder: const Center(
+                                      child: CircularProgressIndicator(color: Color(0xFF9B8CFF)),
+                                    ),
+                                  ),
+                                ),
+                                if (v != null && v.isInitialized && subtitle.isNotEmpty)
                                   Positioned(
                                     left: 10,
                                     right: 10,
@@ -361,24 +385,25 @@ class _StudioPageState extends State<StudioPage> {
                             padding: const EdgeInsets.fromLTRB(10, 5, 10, 5),
                             child: Column(
                               children: [
-                                VideoProgressIndicator(
-                                  p,
-                                  allowScrubbing: true,
-                                  colors: const VideoProgressColors(
-                                    playedColor: Color(0xFF9B8CFF),
-                                    bufferedColor: Color(0xFF555B6B),
-                                    backgroundColor: Color(0xFF252A36),
-                                  ),
+                                Slider(
+                                  value: v != null && v.duration.inMilliseconds > 0
+                                      ? (v.position.inMilliseconds / v.duration.inMilliseconds).clamp(0.0, 1.0)
+                                      : 0.0,
+                                  onChanged: v != null && v.duration.inMilliseconds > 0
+                                      ? (progress) => p.seekTo(Duration(
+                                          milliseconds: (v.duration.inMilliseconds * progress).round(),
+                                        ))
+                                      : null,
                                 ),
                                 Row(
                                   children: [
-                                    Text(_clock(v.position),
+                                    Text(_clock(v?.position ?? Duration.zero),
                                         style: const TextStyle(fontSize: 10, color: Color(0xFFADB5C5))),
                                     const Spacer(),
                                     IconButton(
                                       visualDensity: VisualDensity.compact,
                                       constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                                      onPressed: () {
+                                      onPressed: v == null || !v.isInitialized ? null : () {
                                         final t = v.position - const Duration(seconds: 5);
                                         p.seekTo(t < Duration.zero ? Duration.zero : t);
                                       },
@@ -387,7 +412,7 @@ class _StudioPageState extends State<StudioPage> {
                                     IconButton.filledTonal(
                                       visualDensity: VisualDensity.compact,
                                       constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-                                      onPressed: () {
+                                      onPressed: v == null || !v.isInitialized ? null : () {
                                         if (v.isPlaying) {
                                           p.pause();
                                         } else {
@@ -399,11 +424,11 @@ class _StudioPageState extends State<StudioPage> {
                                     IconButton(
                                       visualDensity: VisualDensity.compact,
                                       constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                                      onPressed: () => p.seekTo(v.position + const Duration(seconds: 5)),
+                                      onPressed: v == null || !v.isInitialized ? null : () => p.seekTo(v.position + const Duration(seconds: 5)),
                                       icon: const Icon(Icons.forward_5_rounded, size: 20),
                                     ),
                                     const Spacer(),
-                                    Text(_clock(v.duration),
+                                    Text(_clock(v?.duration ?? Duration.zero),
                                         style: const TextStyle(fontSize: 10, color: Color(0xFFADB5C5))),
                                   ],
                                 ),
