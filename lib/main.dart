@@ -123,9 +123,10 @@ class _StudioPageState extends State<StudioPage> {
       old?.removeListener(_videoChanged);
       next.addListener(_videoChanged);
       if (!mounted) { await next.dispose(); return; }
+      final storedSize = await file.length();
       setState(() {
         _player = next;
-        _videoFile = PlatformFile(name:name, path:path, size:await file.length());
+        _videoFile = PlatformFile(name:name, path:path, size:storedSize);
         _currentVideoPath = path;
         _resumeApplied = false;
         _active = -1;
