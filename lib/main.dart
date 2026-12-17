@@ -539,6 +539,7 @@ class _StudioPageState extends State<StudioPage> {
         _srtFile = f; _cues..clear()..addAll(parsed); _active = -1;
         _status = 'SRT ဖွင့်ပြီးပါပြီ — ' + parsed.length.toString() + ' စာကြောင်း';
       });
+      _autoSaveProject();
       _msg(parsed.length.toString() + ' subtitle စာကြောင်း ဖွင့်ပြီးပါပြီ။');
     } catch (e) { _msg('SRT ဖွင့်မရပါ: ' + e.toString()); }
   }
