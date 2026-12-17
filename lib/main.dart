@@ -235,97 +235,252 @@ class _StudioPageState extends State<StudioPage> {
 
   @override
   Widget build(BuildContext context) {
-    final p=_player, v=_value;
-    final subtitle=_active>=0&&_active<_cues.length?_cues[_active].text:'';
+    final p = _player, v = _value;
+    final subtitle = _active >= 0 && _active < _cues.length ? _cues[_active].text : '';
+
     return Scaffold(
-      appBar:AppBar(
-        title:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text('HK SUBTITLE EDITOR',style:TextStyle(fontSize:15,fontWeight:FontWeight.w900,letterSpacing:1)),
-          Text('Video + SRT Player & Editor',style:TextStyle(fontSize:11,color:Color(0xFF929BAD))),
-        ]),
-        actions:[IconButton(onPressed:_cues.isEmpty?null:_export,icon:const Icon(Icons.file_download_outlined))],
-      ),
-      body:SafeArea(child:ListView(padding:const EdgeInsets.fromLTRB(16,8,16,28),children:[
-        Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(
-          borderRadius:BorderRadius.circular(22),
-          gradient:const LinearGradient(colors:[Color(0xFF30295C),Color(0xFF171D2B)]),
-          border:Border.all(color:const Color(0xFF494078))),
-          child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Icon(Icons.subtitles_rounded,color:Color(0xFFC3BAFF),size:32),SizedBox(height:10),
-            Text('Watch. Jump. Edit.',style:TextStyle(fontSize:23,fontWeight:FontWeight.w900)),
-            SizedBox(height:6),
-            Text('Subtitle တစ်ကြောင်းကို နှိပ်လိုက်တာနဲ့ Video က အဲဒီစာကြောင်းရဲ့ အချိန်ကို တန်းခုန်ပေးမယ်။',
-              style:TextStyle(color:Color(0xFFD0CDE4),height:1.5)),
-          ])),
-        const SizedBox(height:14),
-        Row(children:[
-          Expanded(child:OutlinedButton.icon(onPressed:_pickVideo,icon:const Icon(Icons.video_library_outlined),
-            label:const Text('Video ရွေးရန်'),style:OutlinedButton.styleFrom(minimumSize:const Size.fromHeight(50)))),
-          const SizedBox(width:10),
-          Expanded(child:OutlinedButton.icon(onPressed:_pickSrt,icon:const Icon(Icons.closed_caption_outlined),
-            label:const Text('SRT ဖွင့်ရန်'),style:OutlinedButton.styleFrom(minimumSize:const Size.fromHeight(50)))),
-        ]),
-        if(_videoFile!=null)...[const SizedBox(height:10),_fileLabel(Icons.movie_outlined,_videoFile!.name)],
-        if(_srtFile!=null)...[const SizedBox(height:7),_fileLabel(Icons.subtitles_outlined,_srtFile!.name)],
-        const SizedBox(height:14),
-        Container(clipBehavior:Clip.antiAlias,decoration:BoxDecoration(
-          color:Colors.black,borderRadius:BorderRadius.circular(18),border:Border.all(color:const Color(0xFF303747))),
-          child:v==null||p==null?const AspectRatio(aspectRatio:16/9,child:Center(child:Column(
-            mainAxisSize:MainAxisSize.min,children:[
-              Icon(Icons.play_circle_outline,size:48,color:Color(0xFF777F91)),SizedBox(height:8),
-              Text('Video ကို ဒီနေရာမှာ ဖွင့်ပါ',style:TextStyle(color:Color(0xFF929BAD))),
-            ])))
-          :Column(children:[
-            AspectRatio(aspectRatio:v.aspectRatio>0?v.aspectRatio:16/9,child:Stack(fit:StackFit.expand,children:[
-              VideoPlayer(p),
-              if(subtitle.isNotEmpty)Positioned(left:12,right:12,bottom:12,child:IgnorePointer(child:Container(
-                padding:const EdgeInsets.symmetric(horizontal:12,vertical:8),
-                decoration:BoxDecoration(color:Colors.black.withOpacity(0.78),borderRadius:BorderRadius.circular(8)),
-                child:Text(subtitle,textAlign:TextAlign.center,style:const TextStyle(
-                  fontSize:17,height:1.35,color:Colors.white,fontWeight:FontWeight.w700,
-                  shadows:[Shadow(blurRadius:3,color:Colors.black)])),
-              ))),
-            ])),
-            Padding(padding:const EdgeInsets.fromLTRB(12,8,12,10),child:Column(children:[
-              VideoProgressIndicator(p,allowScrubbing:true,colors:const VideoProgressColors(
-                playedColor:Color(0xFF9B8CFF),bufferedColor:Color(0xFF555B6B),backgroundColor:Color(0xFF252A36))),
-              const SizedBox(height:4),
-              Row(children:[
-                Text(_clock(v.position),style:const TextStyle(fontSize:11,color:Color(0xFFADB5C5))),
-                const Spacer(),
-                IconButton(visualDensity:VisualDensity.compact,onPressed:(){
-                  final t=v.position-const Duration(seconds:5);p.seekTo(t<Duration.zero?Duration.zero:t);
-                },icon:const Icon(Icons.replay_5_rounded)),
-                IconButton.filledTonal(onPressed:(){if(v.isPlaying){p.pause();}else{p.play();}},
-                  icon:Icon(v.isPlaying?Icons.pause_rounded:Icons.play_arrow_rounded)),
-                IconButton(visualDensity:VisualDensity.compact,onPressed:()=>p.seekTo(v.position+const Duration(seconds:5)),
-                  icon:const Icon(Icons.forward_5_rounded)),
-                const Spacer(),
-                Text(_clock(v.duration),style:const TextStyle(fontSize:11,color:Color(0xFFADB5C5))),
-              ]),
-            ])),
-          ])),
-        const SizedBox(height:12),
-        Text(_status,style:const TextStyle(color:Color(0xFF9EA7B8),fontSize:12)),
-        if(_cues.isNotEmpty)...[
-          const SizedBox(height:18),
-          Row(children:[
-            Expanded(child:Text('SUBTITLES  •  '+_cues.length.toString(),
-              style:const TextStyle(fontWeight:FontWeight.w900,letterSpacing:1))),
-            TextButton.icon(onPressed:()=>setState(()=>_showAll=!_showAll),
-              icon:Icon(_showAll?Icons.filter_list_off:Icons.filter_list),
-              label:Text(_showAll?'အားလုံး':'လက်ရှိစာကြောင်း')),
-            IconButton(onPressed:_export,icon:const Icon(Icons.save_alt_rounded)),
-          ]),
-          if(!_showAll&&_active>=0)_cueTile(_active)
-          else if(!_showAll)const Padding(padding:EdgeInsets.all(16),
-            child:Text('လက်ရှိ subtitle မရှိသေးပါ။ Video ကို ဖွင့်ပါ။',style:TextStyle(color:Color(0xFF929BAD))))
-          else ...List.generate(_cues.length,(i)=>_cueTile(i)),
+      appBar: AppBar(
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('HK SUBTITLE EDITOR',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1)),
+            Text('Video + SRT Player & Editor',
+                style: TextStyle(fontSize: 11, color: Color(0xFF929BAD))),
+          ],
+        ),
+        actions: [
+          IconButton(
+            onPressed: _cues.isEmpty ? null : _export,
+            icon: const Icon(Icons.file_download_outlined),
+          ),
         ],
-        const SizedBox(height:18),
-        const Text('အသုံးပြုပုံ — Video နဲ့ SRT ကို သီးခြားရွေးပါ။ Subtitle စာကြောင်းကို နှိပ်ရင် Video က အဲဒီ Start Time ကို ခုန်မယ်။ ခဲတံကိုနှိပ်ပြီး စာသားပြင်နိုင်တယ်။ BR ခွဲလိုသောနေရာတွင် cursor ချပြီး BR ခလုတ်နှိပ်ပါ။',
-          style:TextStyle(color:Color(0xFF727D90),fontSize:11,height:1.55)),
-      ])),
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Fixed top area: this player stays visible while the subtitle list scrolls.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _pickVideo,
+                      icon: const Icon(Icons.video_library_outlined, size: 18),
+                      label: const Text('Video ရွေးရန်'),
+                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _pickSrt,
+                      icon: const Icon(Icons.closed_caption_outlined, size: 18),
+                      label: const Text('SRT ဖွင့်ရန်'),
+                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_videoFile != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                child: _fileLabel(Icons.movie_outlined, _videoFile!.name),
+              ),
+            if (_srtFile != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                child: _fileLabel(Icons.subtitles_outlined, _srtFile!.name),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+              child: Container(
+                width: double.infinity,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: Colors.black,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFF303747)),
+                ),
+                child: v == null || p == null
+                    ? const AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.play_circle_outline, size: 42, color: Color(0xFF777F91)),
+                              SizedBox(height: 6),
+                              Text('Video ကို ဒီနေရာမှာ ဖွင့်ပါ',
+                                  style: TextStyle(color: Color(0xFF929BAD))),
+                            ],
+                          ),
+                        ),
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AspectRatio(
+                            aspectRatio: v.aspectRatio > 0 ? v.aspectRatio : 16 / 9,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                VideoPlayer(p),
+                                if (subtitle.isNotEmpty)
+                                  Positioned(
+                                    left: 10,
+                                    right: 10,
+                                    bottom: 10,
+                                    child: IgnorePointer(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withOpacity(0.78),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Text(
+                                          subtitle,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            fontSize: 16,
+                                            height: 1.3,
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w700,
+                                            shadows: [Shadow(blurRadius: 3, color: Colors.black)],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 5, 10, 5),
+                            child: Column(
+                              children: [
+                                VideoProgressIndicator(
+                                  p,
+                                  allowScrubbing: true,
+                                  colors: const VideoProgressColors(
+                                    playedColor: Color(0xFF9B8CFF),
+                                    bufferedColor: Color(0xFF555B6B),
+                                    backgroundColor: Color(0xFF252A36),
+                                  ),
+                                ),
+                                Row(
+                                  children: [
+                                    Text(_clock(v.position),
+                                        style: const TextStyle(fontSize: 10, color: Color(0xFFADB5C5))),
+                                    const Spacer(),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                                      onPressed: () {
+                                        final t = v.position - const Duration(seconds: 5);
+                                        p.seekTo(t < Duration.zero ? Duration.zero : t);
+                                      },
+                                      icon: const Icon(Icons.replay_5_rounded, size: 20),
+                                    ),
+                                    IconButton.filledTonal(
+                                      visualDensity: VisualDensity.compact,
+                                      constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                                      onPressed: () {
+                                        if (v.isPlaying) {
+                                          p.pause();
+                                        } else {
+                                          p.play();
+                                        }
+                                      },
+                                      icon: Icon(v.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                                    ),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                                      onPressed: () => p.seekTo(v.position + const Duration(seconds: 5)),
+                                      icon: const Icon(Icons.forward_5_rounded, size: 20),
+                                    ),
+                                    const Spacer(),
+                                    Text(_clock(v.duration),
+                                        style: const TextStyle(fontSize: 10, color: Color(0xFFADB5C5))),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 3, 12, 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(_status,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xFF9EA7B8), fontSize: 11)),
+                  ),
+                  if (_cues.isNotEmpty)
+                    TextButton.icon(
+                      onPressed: () => setState(() => _showAll = !_showAll),
+                      icon: Icon(_showAll ? Icons.filter_list_off : Icons.filter_list, size: 17),
+                      label: Text(_showAll ? 'အားလုံး' : 'လက်ရှိ'),
+                    ),
+                  if (_cues.isNotEmpty)
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _export,
+                      icon: const Icon(Icons.save_alt_rounded, size: 20),
+                    ),
+                ],
+              ),
+            ),
+            if (_cues.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 2, 14, 5),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'SUBTITLES  •  ${_cues.length}',
+                        style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1),
+                      ),
+                    ),
+                    const Text('စာကြောင်းကိုနှိပ်၍ ခုန်ပါ • ခဲတံဖြင့်ပြင်ပါ',
+                        style: TextStyle(fontSize: 10, color: Color(0xFF929BAD))),
+                  ],
+                ),
+              ),
+            // Only this lower section scrolls. The video remains pinned above.
+            Expanded(
+              child: _cues.isEmpty
+                  ? const Center(
+                      child: Text('Video နဲ့ SRT ဖိုင်ကို ရွေးပါ။',
+                          style: TextStyle(color: Color(0xFF929BAD))),
+                    )
+                  : !_showAll
+                      ? (_active >= 0
+                          ? ListView(
+                              padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
+                              children: [_cueTile(_active)],
+                            )
+                          : const Center(
+                              child: Text('လက်ရှိ subtitle မရှိသေးပါ။ Video ကို ဖွင့်ပါ။',
+                                  style: TextStyle(color: Color(0xFF929BAD))),
+                            ))
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
+                          itemCount: _cues.length,
+                          itemBuilder: (context, index) => _cueTile(index),
+                        ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
