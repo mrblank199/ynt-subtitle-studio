@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_vlc_player/vlc_player_flutter.dart';
@@ -28,6 +30,23 @@ class Cue {
   String text;
 }
 
+class WatchEntry {
+  WatchEntry({required this.name, required this.path, this.position = 0,
+    this.duration = 0, this.completed = false, this.updatedAt = 0});
+  final String name, path;
+  double position, duration;
+  bool completed;
+  int updatedAt;
+  Map<String, dynamic> toJson() => {'name':name,'path':path,'position':position,
+    'duration':duration,'completed':completed,'updatedAt':updatedAt};
+  factory WatchEntry.fromJson(Map<String,dynamic> j) => WatchEntry(
+    name: j['name'] as String, path: j['path'] as String,
+    position: (j['position'] as num? ?? 0).toDouble(),
+    duration: (j['duration'] as num? ?? 0).toDouble(),
+    completed: j['completed'] as bool? ?? false,
+    updatedAt: j['updatedAt'] as int? ?? 0);
+}
+
 class StudioPage extends StatefulWidget {
   const StudioPage({super.key});
   @override
@@ -41,11 +60,16 @@ class _StudioPageState extends State<StudioPage> {
   int _active = -1;
   bool _showAll = true;
   String _status = 'Video နဲ့ SRT ဖိုင်ကို ရွေးပြီး စတင်အသုံးပြုနိုင်ပါပြီ။';
+  final List<WatchEntry> _watchHistory = [];
+  String? _currentVideoPath;
+  int _lastProgressSave = 0;
+  static const String _historyKey = 'hk_subtitle_watch_history_v1';
   VlcPlayerValue? get _value => _player?.value;
 
   @override
   void initState() {
     super.initState();
+    _loadWatchHistory();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -72,31 +96,107 @@ class _StudioPageState extends State<StudioPage> {
     final r = await FilePicker.platform.pickFiles(type: FileType.custom,
       allowedExtensions: ['mp4','m4v','mov','mkv','webm','avi']);
     if (r == null || r.files.isEmpty) return;
-    final f = r.files.single;
-    if (f.path == null) { _msg('Video ဖိုင်ကို ဖတ်မရပါ။'); return; }
+    final picked = r.files.single;
+    if (picked.path == null) { _msg('Video ဖိုင်ကို ဖတ်မရပါ။'); return; }
+    try {
+      final appDir = await getApplicationDocumentsDirectory();
+      final videoDir = Directory('${appDir.path}/saved_videos');
+      if (!await videoDir.exists()) await videoDir.create(recursive:true);
+      final safeName = picked.name.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '_');
+      final target = File('${videoDir.path}/${DateTime.now().microsecondsSinceEpoch}_${safeName}');
+      _msg('Video ကို App ထဲသို့ ကူးသိမ်းနေပါသည်…');
+      final saved = await File(picked.path!).copy(target.path);
+      await _openStoredVideo(saved.path, picked.name, resume:false);
+    } catch (e) {
+      _msg('Video ကူးသိမ်းမရပါ။ ဖုန်း Storage နေရာလွတ်ကို စစ်ဆေးပါ။');
+      if (mounted) setState(() => _status = e.toString());
+    }
+  }
+
+  Future<void> _openStoredVideo(String path, String name, {required bool resume}) async {
     VlcPlayerController? next;
     try {
-      next = VlcPlayerController.file(
-        File(f.path!),
-        autoPlay: false,
-        hwAcc: HwAcc.auto,
-      );
+      final file = File(path);
+      if (!await file.exists()) { _msg('သိမ်းထားသော Video ဖိုင်ကို ရှာမတွေ့ပါ။'); return; }
+      next = VlcPlayerController.file(file, autoPlay:false, hwAcc:HwAcc.auto);
       final old = _player;
       old?.removeListener(_videoChanged);
       next.addListener(_videoChanged);
       if (!mounted) { await next.dispose(); return; }
       setState(() {
         _player = next;
-        _videoFile = f;
+        _videoFile = PlatformFile(name:name, path:path, size:await file.length());
+        _currentVideoPath = path;
+        _resumeApplied = false;
         _active = -1;
         _status = 'VLC က Video ကို ဖွင့်နေပါသည်…';
       });
       await old?.dispose();
+      final entry = _watchHistory.firstWhere(
+        (e) => e.path == path,
+        orElse: () => WatchEntry(name:name,path:path));
+      if (!_watchHistory.any((e) => e.path == path)) _watchHistory.insert(0,entry);
+      entry.updatedAt = DateTime.now().millisecondsSinceEpoch;
+      await _saveWatchHistory();
+      if (resume && entry.position > 0) {
+        // VLC duration is available after initialization; the listener performs the resume.
+        _pendingResume = entry.position;
+      } else {
+        _pendingResume = 0;
+      }
+      if (mounted) setState(() {});
     } catch (e) {
       await next?.dispose();
       _msg('Video ဖွင့်မရပါ။ ဖိုင်ပျက်နေခြင်း သို့မဟုတ် မထောက်ပံ့သော Codec ဖြစ်နိုင်ပါသည်။');
       if (mounted) setState(() => _status = e.toString());
     }
+  }
+
+  double _pendingResume = 0;
+  bool _resumeApplied = false;
+
+  Future<void> _loadWatchHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_historyKey);
+      if (raw == null) return;
+      final list = (jsonDecode(raw) as List).whereType<Map>()
+        .map((e) => WatchEntry.fromJson(Map<String,dynamic>.from(e))).toList();
+      final valid = <WatchEntry>[];
+      for (final e in list) {
+        if (await File(e.path).exists()) valid.add(e);
+      }
+      if (!mounted) return;
+      setState(() { _watchHistory..clear()..addAll(valid); });
+      if (valid.length != list.length) await _saveWatchHistory();
+    } catch (_) {}
+  }
+
+  Future<void> _saveWatchHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_historyKey,
+      jsonEncode(_watchHistory.map((e) => e.toJson()).toList()));
+  }
+
+  Future<void> _persistCurrentProgress() async {
+    final path = _currentVideoPath, v = _value;
+    if (path == null || v == null || !v.isInitialized) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastProgressSave < 3000 && v.isPlaying) return;
+    _lastProgressSave = now;
+    final i = _watchHistory.indexWhere((e) => e.path == path);
+    if (i < 0) return;
+    final entry = _watchHistory[i];
+    entry.position = v.position.inMilliseconds / 1000.0;
+    entry.duration = v.duration.inMilliseconds / 1000.0;
+    entry.completed = entry.duration > 0 && entry.position >= entry.duration - 10;
+    entry.updatedAt = now;
+    await _saveWatchHistory();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _resumeEntry(WatchEntry entry) async {
+    await _openStoredVideo(entry.path, entry.name, resume:true);
   }
 
   void _videoChanged() {
@@ -107,6 +207,15 @@ class _StudioPageState extends State<StudioPage> {
       return;
     }
     if (!v.isInitialized) return;
+    if (!_resumeApplied && _pendingResume > 0 && v.duration.inMilliseconds > 0) {
+      _resumeApplied = true;
+      final target = _pendingResume;
+      _pendingResume = 0;
+      if (target < v.duration.inMilliseconds / 1000.0 - 1) {
+        _player?.seekTo(Duration(milliseconds:(target * 1000).round()));
+      }
+    }
+    _persistCurrentProgress();
     final t = v.position.inMilliseconds / 1000.0;
     var found = -1;
     for (var i = 0; i < _cues.length; i++) {
@@ -287,6 +396,7 @@ class _StudioPageState extends State<StudioPage> {
       body: SafeArea(
         child: Column(
           children: [
+            if (_watchHistory.isNotEmpty) _historyPanel(),
             // Video and SRT actions are icon-only buttons beside Save in the app bar.
             if (_videoFile != null)
               Padding(
@@ -493,6 +603,47 @@ class _StudioPageState extends State<StudioPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _historyPanel() {
+    final recent = _watchHistory.take(5).toList();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 3),
+      child: Container(
+        decoration: BoxDecoration(color:const Color(0xFF151923),
+          borderRadius:BorderRadius.circular(12),
+          border:Border.all(color:const Color(0xFF282E3B))),
+        child: Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Padding(padding:EdgeInsets.fromLTRB(12,10,12,4),
+            child:Text('CONTINUE WATCHING  •  HISTORY',
+              style:TextStyle(fontSize:11,fontWeight:FontWeight.w900,letterSpacing:0.8,
+                color:Color(0xFFB7AEFF)))),
+          ...recent.map((entry) {
+            final progress = entry.duration > 0
+              ? (entry.position / entry.duration).clamp(0.0,1.0).toDouble() : 0.0;
+            final label = entry.completed ? 'ပြီးဆုံး' :
+              'ဆက်ကြည့်ရန်  •  ${_clock(Duration(seconds:entry.position.floor()))}';
+            return ListTile(
+              dense:true, visualDensity:VisualDensity.compact,
+              leading:Icon(entry.completed ? Icons.check_circle_outline : Icons.play_circle_outline,
+                color:entry.completed ? const Color(0xFF69C69A) : const Color(0xFFB7AEFF)),
+              title:Text(entry.name,maxLines:1,overflow:TextOverflow.ellipsis,
+                style:const TextStyle(fontSize:12,fontWeight:FontWeight.w700)),
+              subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Text(label,style:const TextStyle(fontSize:10,color:Color(0xFF929BAD))),
+                if (!entry.completed && entry.duration > 0)
+                  Padding(padding:const EdgeInsets.only(top:4),
+                    child:LinearProgressIndicator(value:progress,minHeight:3,
+                      backgroundColor:const Color(0xFF303747))),
+              ]),
+              trailing:IconButton(tooltip:'ပြန်ဖွင့်ရန်',onPressed:()=>_resumeEntry(entry),
+                icon:const Icon(Icons.play_arrow_rounded)),
+              onTap:()=>_resumeEntry(entry),
+            );
+          }),
+        ]),
       ),
     );
   }
