@@ -5,7 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_vlc_player/vlc_player_flutter.dart';
+import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 
 void main() => runApp(const YntApp());
 
@@ -835,7 +835,7 @@ class _StudioPageState extends State<StudioPage> {
                                         child: Text(
                                           subtitle,
                                           textAlign: TextAlign.center,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: _previewFontSize,
                                             height: 1.3,
                                             color: _previewColor,
