@@ -12,6 +12,9 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    packagingOptions {
+        pickFirst 'lib/**/libc++_shared.so'
+    }
     defaultConfig {
         applicationId "com.ynt.subtitle_studio"
         minSdk 23
