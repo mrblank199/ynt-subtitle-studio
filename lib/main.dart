@@ -681,7 +681,7 @@ class _StudioPageState extends State<StudioPage> {
                   children: [
                     Expanded(
                       child: Text(
-                        'SUBTITLES  •  ${_cues.length}',
+                        'SUBTITLES  •  ${_active >= 0 ? _active + 1 : 0} / ${_cues.length}',
                         style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1),
                       ),
                     ),
