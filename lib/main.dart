@@ -465,8 +465,6 @@ class _StudioPageState extends State<StudioPage> {
                         style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1),
                       ),
                     ),
-                    const Text('စာကြောင်းကိုနှိပ်၍ ခုန်ပါ • ခဲတံဖြင့်ပြင်ပါ',
-                        style: TextStyle(fontSize: 10, color: Color(0xFF929BAD))),
                   ],
                 ),
               ),
