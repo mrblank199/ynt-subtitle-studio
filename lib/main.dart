@@ -559,8 +559,29 @@ class _StudioPageState extends State<StudioPage> {
                                     controller: p,
                                     aspectRatio: v != null && v.isInitialized && v.aspectRatio > 0
                                         ? v.aspectRatio : 16 / 9,
-                                    placeholder: const Center(
-                                      child: CircularProgressIndicator(color: Color(0xFF9B8CFF)),
+                                    placeholder: Center(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 42),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const LinearProgressIndicator(
+                                              minHeight: 4,
+                                              backgroundColor: Color(0xFF303747),
+                                              color: Color(0xFF9B8CFF),
+                                            ),
+                                            const SizedBox(height: 12),
+                                            Text(
+                                              'Video ဖွင့်နေပါသည်…',
+                                              style: const TextStyle(
+                                                color: Color(0xFFADB5C5),
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
