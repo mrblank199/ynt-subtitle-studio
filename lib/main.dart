@@ -112,7 +112,10 @@ class _StudioPageState extends State<StudioPage> {
     for (var i = 0; i < _cues.length; i++) {
       if (t >= _cues[i].start && t < _cues[i].end) { found = i; break; }
     }
-    if (mounted) setState(() => _active = found);
+    if (mounted) setState(() {
+      _active = found;
+      _status = 'VLC Playback • Video အဆင်သင့်ဖြစ်ပါပြီ။';
+    });
   }
 
   Future<void> _pickSrt() async {
@@ -419,7 +422,7 @@ class _StudioPageState extends State<StudioPage> {
                                           p.play();
                                         }
                                       },
-                                      icon: Icon(v.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                                      icon: Icon(v?.isPlaying == true ? Icons.pause_rounded : Icons.play_arrow_rounded),
                                     ),
                                     IconButton(
                                       visualDensity: VisualDensity.compact,
