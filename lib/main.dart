@@ -357,6 +357,23 @@ class _StudioPageState extends State<StudioPage> {
         for(final fmt in ['srt','ass','vtt'])ListTile(title:Text('Export '+fmt.toUpperCase()),onTap:(){Navigator.pop(ctx);_exportAs(fmt);})
       ]))))),
   ]);
+  Widget _menuItem(IconData icon, String label, int index) {
+    final selected = _selectedTab == index;
+    return ListTile(
+      leading: Icon(icon, color: selected ? const Color(0xFFBFA9FF) : const Color(0xFF929BAD)),
+      title: Text(label, style: TextStyle(
+        color: selected ? Colors.white : const Color(0xFFD5D0E2),
+        fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+      )),
+      selected: selected,
+      selectedTileColor: const Color(0xFF34205C),
+      onTap: () {
+        setState(() => _selectedTab = index);
+        Navigator.pop(context);
+      },
+    );
+  }
+
   Widget _navigationPage()=>_selectedTab==1?_timelinePage():_selectedTab==2?_stylePage():_toolsPage();
 
 
@@ -680,6 +697,41 @@ class _StudioPageState extends State<StudioPage> {
           ),
         ],
       ),
+      drawer: Drawer(
+        backgroundColor: const Color(0xFF100B20),
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const DrawerHeader(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xFF32165F), Color(0xFF171026)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Icon(Icons.subtitles_rounded, size: 38, color: Color(0xFFBFA9FF)),
+                    SizedBox(height: 10),
+                    Text('HK SUBTITLE EDITOR',
+                      style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1)),
+                    Text('Video + SRT Player & Editor',
+                      style: TextStyle(fontSize: 11, color: Color(0xFFB8AECF))),
+                  ],
+                ),
+              ),
+              _menuItem(Icons.movie_outlined, 'Editor', 0),
+              _menuItem(Icons.timeline, 'Subtitle Timeline', 1),
+              _menuItem(Icons.palette_outlined, 'Style Preview', 2),
+              _menuItem(Icons.tune, 'Editing Tools', 3),
+            ],
+          ),
+        ),
+      ),
       body: _selectedTab == 0 ? DecoratedBox(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
@@ -951,18 +1003,6 @@ class _StudioPageState extends State<StudioPage> {
         ),
       ),
       ) : _navigationPage(),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF100B20),
-        indicatorColor: const Color(0xFF4B2A80),
-        selectedIndex: _selectedTab,
-        onDestinationSelected: (i)=>setState(()=>_selectedTab=i),
-        destinations: const [
-          NavigationDestination(icon:Icon(Icons.movie_outlined),selectedIcon:Icon(Icons.movie),label:'Editor'),
-          NavigationDestination(icon:Icon(Icons.timeline),label:'Timeline'),
-          NavigationDestination(icon:Icon(Icons.palette_outlined),label:'Style'),
-          NavigationDestination(icon:Icon(Icons.tune),label:'Tools'),
-        ],
-      ),
     );
   }
 
